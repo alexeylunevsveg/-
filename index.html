@@ -1,0 +1,641 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Chess</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0;font-family:sans-serif}
+body{background:#302e2b;color:#fff;display:flex;flex-direction:column;align-items:center;padding:8px;gap:8px}
+.top,.pn,.mbx{width:min(94vw,360px);background:#262522;border-radius:8px;padding:8px}
+.top{display:flex;align-items:center;gap:6px}
+.lg{font-weight:900;margin-right:auto;color:#81b64c}
+.tg{background:#383632;padding:3px 7px;border-radius:4px;font-size:12px}
+.pro{background:#f59e0b;color:#000}
+.bd{width:min(94vw,360px);height:min(94vw,360px);display:grid;grid-template:repeat(8,1fr)/repeat(8,1fr);border-radius:6px;overflow:hidden}
+.sq{display:flex;align-items:center;justify-content:center;font-size:min(8vw,29px);line-height:0;cursor:pointer;position:relative;user-select:none}
+.l{background:#ebecd0}.d{background:#739552}
+.sel,.lst{box-shadow:inset 0 0 0 99px rgba(255,255,51,.45)}
+.pw{color:#fff;text-shadow:0 1px 2px #000}.pb{color:#1a1a1a}
+.dt{width:26%;height:26%;border-radius:50%;background:rgba(0,0,0,.25);position:absolute}
+.pn,.mbx{display:flex;flex-direction:column;gap:6px}
+.rw{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+button,select,input{background:#383632;color:#fff;border:none;padding:7px;border-radius:6px;font-weight:700;cursor:pointer;font-size:12px}
+.bg{background:#81b64c}.by{background:#d97706}.br{background:#dc2626}
+.st{text-align:center;color:#81b64c;font-weight:700;font-size:13px}
+.mod{position:fixed;inset:0;background:rgba(0,0,0,.8);display:none;align-items:center;justify-content:center}
+.mod.op{display:flex}
+.pg{display:grid;grid-template-columns:repeat(5,1fr);gap:5px}
+.kl{max-height:130px;overflow-y:auto;font-size:11px}
+</style>
+</head>
+<body>
+<div class="top">
+  <b class="lg">♟ Chess</b>
+  <span class="tg" id="stk">🔥1</span>
+  <span class="tg" id="pst" onclick="oM('proM')">FREE</span>
+  <button onclick="oM('menM')">☰ Меню</button>
+</div>
+<div class="bd" id="bd"></div>
+<div class="pn">
+  <div class="st" id="st">Ход белых</div>
+  <div class="rw"><button class="bg" onclick="rs()">Новая игра</button><button onclick="un()">↩ Отмена</button></div>
+  <div class="rw" id="po" style="display:none"><button onclick="pz(pi-1)">◀</button><button class="by" onclick="pz(pi+1)">▶</button></div>
+</div>
+<div class="mod" id="menM"><div class="mbx">
+  <b style="text-align:center;color:#81b64c">Выберите режим</b>
+  <button onclick="sm('bot');cM('menM')">🤖 Бот</button>
+  <button onclick="sm('pvp');cM('menM')">👥 2 игрока</button>
+  <button onclick="openPz();cM('menM')">🧩 Задачи (10)</button>
+  <button onclick="openLn();cM('menM')">🎓 Обучение <span id="lk">🔒</span></button>
+  <button onclick="oM('proM');cM('menM')">🔑 PRO-ключ</button>
+  <button onclick="logoutPro();cM('menM')">🚪 Выйти из PRO</button>
+  <button onclick="openDev();cM('menM')">⚙️ Разработчик</button>
+  <button class="bg" onclick="cM('menM')">Закрыть</button>
+</div></div>
+<div class="mod" id="puzM"><div class="mbx"><b>🧩 Задачи (<span id="pc">0</span>/10)</b><div class="pg" id="pg"></div><button onclick="cM('puzM')">Закрыть</button></div></div>
+<div class="mod" id="proM"><div class="mbx"><b>🔑 PRO-ключ</b><input id="pi" placeholder="Ключ..."><div class="rw"><button class="bg" onclick="actK()">Ввод</button><button onclick="cM('proM')">Закрыть</button></div></div></div>
+<div class="mod" id="lrnM"><div class="mbx"><b>🎓 PRO Обучение</b><small id="lx" style="color:#81b64c"></small><button onclick="ldL(0)">1. Детский мат</button><button onclick="ldL(1)">2. Вилка конём</button><button onclick="ldL(2)">3. Линейный мат</button><button class="bg" onclick="cM('lrnM')">К доске</button></div></div>
+<div class="mod" id="devM"><div class="mbx"><b>⚙️ Управление ключами</b><div class="rw"><select id="dur"><option value="86400000">1 День</option><option value="604800000">Неделя</option><option value="2592000000">Месяц</option><option value="31536000000">Год</option></select><button class="by" onclick="genK()">+ Ключ</button></div><div class="kl" id="kl"></div><button class="br" onclick="resetKeys()">🔄 Reset всех ключей</button><button onclick="cM('devM')">Закрыть</button></div></div>
+<script>
+const IC={P:'♙',R:'♖',N:'♘',B:'♗',Q:'♕',K:'♔',p:'♟',r:'♜',n:'♞',b:'♝',q:'♛',k:'♚'},VL={p:1,n:3,b:3,r:5,q:9,k:99};
+const ST='rnbqkbnrpppppppp................................PPPPPPPPRNBQKBNR';
+const PZS='6k1/5ppp/8/8/8/8/5PPP/3R2K1,d1,d8;6k1/5p1p/6p1/8/8/2B5/5PPP/6K1,c3,h8;r4rk1/ppp2ppp/8/8/8/8/PPP2PPP/R3R1K1,e1,e8;5rk1/5ppp/8/8/8/5Q2/5PPP/6K1,f3,a8;6k1/4Rppp/8/8/8/8/5PPP/6K1,e7,e8;r1bqkb1r/pppp1ppp/2n2n2/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR,h5,f7;6k1/5pp1/7p/8/8/3Q4/5PPP/6K1,d3,d8;7k/5K2/6Q1/8/8/8/8/8,g6,g7;7k/6pp/8/8/8/1B6/5PPP/4R1K1,e1,e8;5k2/8/5K2/8/8/8/8/R7,a1,a8'.split(';');
+const LES=Array.of('r1bqkbnr/pppp1ppp/2n5/4p3/2B1P3/5Q2/PPPP1PPP/RNB1K1NR','4k3/8/3n4/8/4N3/8/8/4K3','6k1/8/5K2/8/8/8/8/R7');
+let B=ST,turn='w',sel=-1,ht=Array(),ls=null,md='bot',hs=Array(),ov=0,pi=0,devPass='',proOk=0,proExp=0;
+const isW=p=>p>='A'&&p<='Z',col=p=>p=='.'?'':(isW(p)?'w':'b'),fen=f=>f.replace(/\//g,'').replace(/\d+/g,d=>'.'.repeat(+d)),toI=s=>(8-+s.charAt(1))*8+(s.charCodeAt(0)-97),setC=(s,i,c)=>s.slice(0,i)+c+s.slice(i+1),gj=k=>JSON.parse(localStorage.getItem(k)||'[]'),sj=(k,v)=>localStorage.setItem(k,JSON.stringify(v)),$=i=>document.getElementById(i),oM=i=>$(i).classList.add('op'),cM=i=>$(i).classList.remove('op');
+const api=(u,d)=>fetch(u,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(d)}).then(r=>r.json()).catch(()=>({ok:0,msg:'Нет связи с server.js'}));
+
+async function init(){let td=new Date().toDateString(),ld=localStorage.getItem('cld'),st=+localStorage.getItem('cst')||0;if(ld!=td){st=(ld==new Date(Date.now()-864e5).toDateString())?st+1:1;localStorage.setItem('cld',td);localStorage.setItem('cst',st)}$('stk').textContent='🔥'+st;await syncPro();rs();oM('menM')}
+async function syncPro(){let k=localStorage.getItem('cp_key')||'';if(!k){proOk=0;updProUI();return}let r=await api('/api/check',{key:k});proOk=r.ok?1:0;proExp=r.exp||0;if(!r.ok)localStorage.removeItem('cp_key');updProUI()}
+function updProUI(){$('lk').textContent=proOk?'✅':'🔒';let b=$('pst');b.textContent=proOk?'PRO':'FREE';b.classList.toggle('pro',!!proOk)}
+function logoutPro(){localStorage.removeItem('cp_key');proOk=0;proExp=0;updProUI();alert('Вы вышли из PRO. Повторный ввод старого ключа не сработает без Reset!')}
+async function actK(){let k=$('pi').value.trim();if(!k)return;let r=await api('/api/activate',{key:k});if(r.ok){localStorage.setItem('cp_key',r.key);proOk=1;proExp=r.exp;updProUI();cM('proM')}alert(r.msg)}
+function openLn(){if(!proOk)return oM('proM');$('lx').textContent=proExp?'До: '+new Date(proExp).toLocaleString():'Постоянный PRO';oM('lrnM')}
+function ldL(i){cM('lrnM');sm('pvp');B=fen(LES.at(i));rd();ui('Урок #'+(i+1))}
+async function openDev(){let c=prompt('Код разработчика:');if(!c)return;let r=await api('/api/keys',{dev:c});if(r.ok){devPass=c;renK(r.list);oM('devM')}else alert('⛔ '+r.msg)}
+async function genK(){let s=$('dur'),r=await api('/api/gen',{dev:devPass,dur:+s.value,lbl:s.options.item(s.selectedIndex).text});if(r.ok)renK(r.list)}
+async function resetKeys(){let c=prompt('Подтвердите код разработчика для RESET:');if(!c)return;let r=await api('/api/reset',{dev:c});if(r.ok){renK(r.list);await syncPro();alert('🔄 Все ключи сброшены и снова свободны!')}else alert('⛔ '+r.msg)}
+function renK(tk){$('kl').innerHTML=tk.length?tk.map(x=>`<div style="display:flex;justify-content:space-between;padding:3px 0"><b>${x.k} (${x.lbl})</b><span>${x.used?'🔴 Занят':'🟢 Свободен'}</span></div>`).join(''):'Пусто'}
+function openPz(){let sv=gj('cpz');$('pc').textContent=sv.length;$('pg').innerHTML=PZS.map((_,i)=>`<button class="${sv.includes(i)?'bg':''}" onclick="cM('puzM');pz(${i})">${i+1}</button>`).join('');oM('puzM')}
+function sm(m){md=m;$('po').style.display='none';rs()}
+function pz(idx){md='puz';pi=(idx+PZS.length)%PZS.length;$('po').style.display='grid';B=fen(PZS.at(pi).split(',').at(0));turn='w';sel=-1;ht=Array();ls=null;hs=Array();ov=0;rd();ui('Задача #'+(pi+1)+': Мат в 1 ход')}
+function rs(){if(md=='puz')return pz(pi);B=ST;turn='w';sel=-1;ht=Array();ls=null;hs=Array();ov=0;rd();ui()}
+function mv(i){let r=i>>3,c=i&7,p=B.charAt(i),cl=col(p),t=p.toLowerCase(),ms=new Set(),add=(x,y)=>{if(x>=0&&x<8&&y>=0&&y<8&&col(B.charAt(x*8+y))!=cl)ms.add(x*8+y)};if(t=='p'){let d=cl=='w'?-1:1,s=cl=='w'?6:1;if(r+d>=0&&r+d<8){let f1=(r+d)*8+c;if(B.charAt(f1)=='.'){ms.add(f1);if(r==s&&B.charAt((r+2*d)*8+c)=='.')ms.add((r+2*d)*8+c)}Array.of(-1,1).forEach(k=>{if(c+k>=0&&c+k<8){let fc=(r+d)*8+c+k;if(B.charAt(fc)!='.'&&col(B.charAt(fc))!=cl)ms.add(fc)}})}}if(t=='n')'0103101430344143'.match(/../g).forEach(s=>add(r+ +s.charAt(0)-2,c+ +s.charAt(1)-2));if(t=='k')'0001021012202122'.match(/../g).forEach(s=>add(r+ +s.charAt(0)-1,c+ +s.charAt(1)-1));if('rbq'.includes(t)){(('rq'.includes(t)?'01211012':'')+('bq'.includes(t)?'00022022':'')).match(/../g).forEach(s=>{let dr=+s.charAt(0)-1,dc=+s.charAt(1)-1;for(let k=1;k<8;k++){let x=r+dr*k,y=c+dc*k;if(x<0||x>7||y<0||y>7)break;let n=x*8+y;if(B.charAt(n)=='.')ms.add(n);else{if(col(B.charAt(n))!=cl)ms.add(n);break}}})}return Array.from(ms)}
+function go(f,t){hs.push(B);let p=B.charAt(f),cp=B.charAt(t);if(p=='P'&&t<8)p='Q';if(p=='p'&&t>55)p='q';B=setC(setC(B,t,p),f,'.');ls={f,t};if(cp.toLowerCase()=='k'){ov=1;ui('🏆 Победа '+(turn=='w'?'белых!':'чёрных!'))}turn=turn=='w'?'b':'w'}
+function un(){if(!hs.length)return;B=hs.pop();turn=turn=='w'?'b':'w';if(md=='bot'&&hs.length&&turn=='b'){B=hs.pop();turn='w'}sel=-1;ht=Array();ls=null;ov=0;rd();ui()}
+function rd(){const el=$('bd');el.innerHTML='';for(let i=0;i<64;i++){let d=document.createElement('div');d.className='sq '+(((i>>3)+(i&7))%2==0?'l':'d');if(sel==i)d.classList.add('sel');if(ls&&(ls.f==i||ls.t==i))d.classList.add('lst');let p=B.charAt(i);if(p!='.'){let s=document.createElement('span');s.className=isW(p)?'pw':'pb';s.textContent=IC[p];d.appendChild(s)}if(ht.includes(i)){let o=document.createElement('div');o.className='dt';d.appendChild(o)}d.onclick=()=>ck(i);el.appendChild(d)}}
+function ck(i){if(ov||(md=='bot'&&turn=='b'))return;if(sel>=0&&ht.includes(i)){let f=sel;go(f,i);sel=-1;ht=Array();rd();if(md=='puz'){let p=PZS.at(pi).split(','),w=(f==toI(p.at(1))&&i==toI(p.at(2)));ui(w?'🎉 Решено!':'❌ Неверно');if(!w)setTimeout(()=>{un();ui('Задача #'+(pi+1))},500);else{ov=1;let sv=gj('cpz');if(!sv.includes(pi)){sv.push(pi);sj('cpz',sv)}setTimeout(()=>pz(pi+1),800)}return}if(!ov){ui();if(md=='bot')setTimeout(bm,200)}return}if(col(B.charAt(i))==turn){sel=i;ht=mv(i)}else{sel=-1;ht=Array()}rd()}
+function bm(){if(ov)return;let al=Array();for(let i=0;i<64;i++)if(col(B.charAt(i))=='b')mv(i).forEach(t=>al.push({f:i,t}));if(!al.length)return;let bs=al.at(0),mx=-99;al.forEach(m=>{let p=B.charAt(m.t),s=Math.random()*.5+(p!='.'?VL[p.toLowerCase()]*10:0);if(s>mx){mx=s;bs=m}});go(bs.f,bs.t);rd();if(!ov)ui()}
+function ui(m){$('st').textContent=m||(ov?$('st').textContent:(turn=='w'?'Ход белых':'Ход чёрных'))}
+init();
+</script>
+</body>
+</html>
+<style>
+.pw{color:#fff !important;text-shadow:-1px -1px 0 #000,1px -1px 0 #000,-1px 1px 0 #000,1px 1px 0 #000,0 0 3px #000 !important}
+.pb{color:#000 !important;text-shadow:-1px -1px 0 #fff,1px -1px 0 #fff,-1px 1px 0 #fff,1px 1px 0 #fff,0 0 3px #fff !important}
+</style>
+<!-- ===== ДОБАВКА В КОНЕЦ: таймер + VICTORY/DEFEAT ===== -->
+<div class="pn" id="tmrBox" style="display:none">
+  <div class="rw">
+    <div class="st" id="tW" style="color:#fff">⚪ 10:00</div>
+    <div class="st" id="tB" style="color:#fff">⚫ 10:00</div>
+  </div>
+</div>
+<div class="mod" id="endM"><div class="mbx" style="text-align:center">
+  <div id="endT" style="font-size:42px;font-weight:900;letter-spacing:2px">VICTORY</div>
+  <div id="endS" style="color:#aaa;font-size:12px;margin-top:4px"></div>
+  <button class="bg" onclick="cM('endM');rs()">🔁 Играть снова</button>
+  <button onclick="cM('endM');oM('menM')">☰ В меню</button>
+</div></div>
+
+<script>
+(function(){
+  /* --- Таймер --- */
+  var tW=600,tB=600,tIv=null,tRun=0;
+  function tFmt(s){var m=Math.floor(s/60),x=s%60;return m+':'+(x<10?'0':'')+x}
+  function tUpd(){
+    var eW=document.getElementById('tW'),eB=document.getElementById('tB');
+    if(!eW||!eB)return;
+    eW.textContent='⚪ '+tFmt(tW);eB.textContent='⚫ '+tFmt(tB);
+    eW.style.color=(typeof turn!=='undefined'&&turn=='w')?'#81b64c':'#fff';
+    eB.style.color=(typeof turn!=='undefined'&&turn=='b')?'#81b64c':'#fff';
+  }
+  function tStart(){
+    tStop();tW=600;tB=600;tRun=1;tUpd();
+    tIv=setInterval(function(){
+      if(!tRun||ov)return;
+      if(turn=='w'){tW--;if(tW<=0){tStop();ov=1;ui('⏰ Время белых вышло');showEnd(false);return}}
+      else{tB--;if(tB<=0){tStop();ov=1;ui('⏰ Время чёрных вышло');showEnd(true);return}}
+      tUpd();
+    },1000);
+  }
+  function tStop(){clearInterval(tIv);tRun=0}
+  function tShow(v){var b=document.getElementById('tmrBox');if(b)b.style.display=v?'grid':'none'}
+
+  /* --- Экран победы/поражения --- */
+  window.showEnd=function(win){
+    tStop();
+    var t=document.getElementById('endT'),s=document.getElementById('endS');
+    if(!t||!s)return;
+    t.textContent=win?'VICTORY':'DEFEAT';
+    t.style.color=win?'#81b64c':'#dc2626';
+    t.style.textShadow=win?'0 0 20px #81b64c':'0 0 20px #dc2626';
+    s.textContent=(md=='bot')
+      ?(win?'Вы победили бота 🏆':'Бот выиграл 🤖')
+      :(win?'Победа белых ♔':'Победа чёрных ♚');
+    setTimeout(function(){oM('endM')},400);
+  };
+
+  /* --- Связка с игрой: переопределяем go/rs/sm/init --- */
+  function hook(){
+    if(typeof go==='function'&&!go._hooked){
+      var _go=go;
+      go=function(f,t){
+        _go(f,t);
+        if(ov){showEnd(turn=='b');tStop()}
+        tUpd();
+      };
+      go._hooked=1;
+    }
+    if(typeof rs==='function'&&!rs._hooked){
+      var _rs=rs;
+      rs=function(){
+        _rs();
+        if(md=='puz'){tShow(0);tStop()}else{tShow(1);tStart()}
+      };
+      rs._hooked=1;
+    }
+    if(typeof sm==='function'&&!sm._hooked){
+      var _sm=sm;
+      sm=function(m){
+        _sm(m);
+        if(m=='puz'){tShow(0);tStop()}else{tShow(1);tStart()}
+      };
+      sm._hooked=1;
+    }
+    if(typeof init==='function'&&!init._hooked){
+      var _init=init;
+      init=function(){
+        var r=_init();
+        Promise.resolve(r).then(function(){tShow(1);tStart()});
+      };
+      init._hooked=1;
+    }
+  }
+  hook();
+  /* на случай, если init ещё не объявлен — повторяем после загрузки */
+  window.addEventListener('load',function(){hook()});
+})();
+</script>
+<!-- ===== ДОБАВКА: полностью убираем ключи, PRO всегда включён ===== -->
+<script>
+(function(){
+  /* 1. PRO всегда активен */
+  window.proOk = 1;
+  window.proExp = 0;
+
+  /* 2. Заглушки вместо всех функций ключей */
+  window.actK      = function(){ alert('🔓 Все функции уже доступны'); };
+  window.logoutPro = function(){ alert('🔓 PRO отключить нельзя — всё открыто'); };
+  window.openLn    = function(){ oM('lrnM'); };
+  window.openDev   = function(){ alert('⚙️ Панель ключей отключена'); };
+  window.genK      = function(){};
+  window.resetKeys = function(){};
+  window.renK      = function(){};
+  window.syncPro   = async function(){ window.proOk = 1; updProUI(); };
+
+  /* 3. Обновляем интерфейс: замок открыт, статус PRO */
+  function updProUI(){
+    var lk = document.getElementById('lk');
+    var ps = document.getElementById('pst');
+    if(lk) lk.textContent = '✅';
+    if(ps){
+      ps.textContent = 'PRO';
+      ps.classList.add('pro');
+      ps.onclick = function(){ alert('🔓 PRO активен — все функции доступны'); };
+    }
+  }
+
+  /* 4. Прячем кнопки, связанные с ключами, из меню */
+  window.addEventListener('load', function(){
+    updProUI();
+
+    /* убираем кнопки "PRO-ключ", "Выйти из PRO", "Разработчик" */
+    document.querySelectorAll('#menM button').forEach(function(b){
+      var t = b.textContent || '';
+      if(t.includes('PRO-ключ') || t.includes('Выйти из PRO') || t.includes('Разработчик')){
+        b.style.display = 'none';
+      }
+    });
+
+    /* на всякий случай — обновляем статус ещё раз */
+    setTimeout(updProUI, 300);
+  });
+})();
+</script>
+<!-- ===== ДОБАВКА: фикс уроков (белые фигуры на месте) ===== -->
+<script>
+(function(){
+  /* Уроки с полными позициями: белые и чёрные фигуры */
+  var LESSONS = [
+    /* 1. Детский мат — позиция после 1.e4 e5 2.Bc4 Nc6 3.Qh5 (белые готовы дать мат) */
+    'r1bqkbnr/pppp1ppp/2n5/4p3/2B1P3/5Q2/PPPP1PPP/RNB1K1NR',
+    /* 2. Вилка конём — белый конь e4, чёрный король e8, чёрный конь d6 */
+    '4k3/8/3n4/8/4N3/8/8/4K3',
+    /* 3. Линейный мат — белая ладья a1, белый король f6, чёрный король g8 */
+    '6k1/8/5K2/8/8/8/8/R7'
+  ];
+
+  var curLesson = -1;
+
+  /* Надёжная загрузка позиции из FEN */
+  function loadFen(f){
+    var rows = f.split('/');
+    var out = '';
+    for(var r=0;r<8;r++){
+      var row = rows[r] || '8';
+      for(var i=0;i<row.length;i++){
+        var ch = row[i];
+        if(ch >= '1' && ch <= '8'){
+          out += '.'.repeat(+ch);
+        } else {
+          out += ch;
+        }
+      }
+    }
+    /* дополняем до 64 */
+    while(out.length < 64) out += '.';
+    return out.slice(0,64);
+  }
+
+  /* Переопределяем загрузку урока */
+  window.ldL = function(i){
+    curLesson = i;
+    cM('lrnM');
+    /* ставим режим 2 игрока, но без сброса доски */
+    md = 'pvp';
+    document.getElementById('po').style.display = 'none';
+
+    /* загружаем позицию урока */
+    B = loadFen(LESSONS[i] || LESSONS[0]);
+    turn = 'w';
+    sel = -1;
+    ht = [];
+    ls = null;
+    hs = [];
+    ov = 0;
+
+    /* рисуем доску */
+    rd();
+    ui('Урок #' + (i+1));
+
+    /* принудительно перерисовываем ещё раз через кадр,
+       чтобы цветовые стили применились */
+    requestAnimationFrame(function(){
+      rd();
+      /* на всякий случай — прячем таймер в уроке */
+      var tb = document.getElementById('tmrBox');
+      if(tb) tb.style.display = 'none';
+      if(typeof tStop === 'function') tStop();
+    });
+  };
+
+  /* Не даём rs() стереть урок, если мы в уроке */
+  window.addEventListener('load', function(){
+    var _rs = window.rs;
+    if(typeof _rs === 'function'){
+      window.rs = function(){
+        if(curLesson >= 0 && md === 'pvp'){
+          /* перезагружаем текущий урок вместо сброса */
+          return window.ldL(curLesson);
+        }
+        return _rs();
+      };
+    }
+
+    /* также защищаем от sm(), который вызывает rs() */
+    var _sm = window.sm;
+    if(typeof _sm === 'function'){
+      window.sm = function(m){
+        if(m !== 'pvp') curLesson = -1;
+        return _sm(m);
+      };
+    }
+  });
+})();
+</script>
+<!-- ===== ФИКС УРОКОВ: подсказки + умный бот ===== -->
+<script>
+(function(){
+  var LESSON_MOVES = [
+    /* урок 1: мат ферзём h5xf7 */
+    [{from:'h5', to:'f7', hint:'Ферзь h5 бьёт f7 — мат!'}],
+    /* урок 2: вилка конём e4-c5 или e4-f6 */
+    [{from:'e4', to:'c5', hint:'Конь e4→c5 — вилка на короля и коня'},
+     {from:'e4', to:'f6', hint:'Или конь e4→f6 — тоже вилка'}],
+    /* урок 3: ладья a1-a8 — мат по линии */
+    [{from:'a1', to:'a8', hint:'Ладья a1→a8 — линейный мат'}]
+  ];
+
+  var curL = -1, hintShown = false;
+
+  window.ldL = function(i){
+    curL = i; hintShown = false;
+    cM('lrnM');
+    md = 'pvp';
+    document.getElementById('po').style.display = 'none';
+    B = fen(LES.at(i)); turn = 'w'; sel = -1; ht = []; ls = null; hs = []; ov = 0;
+    rd(); ui('Урок #' + (i+1));
+    var tb = document.getElementById('tmrBox'); if(tb) tb.style.display = 'none';
+    showHint();
+  };
+
+  function showHint(){
+    var h = document.getElementById('hintBox');
+    if(!h){
+      h = document.createElement('div');
+      h.id = 'hintBox';
+      h.className = 'pn';
+      h.style.cssText = 'color:#81b64c;font-size:12px;text-align:center;padding:6px';
+      var pn = document.querySelector('.pn');
+      if(pn && pn.parentNode) pn.parentNode.insertBefore(h, pn.nextSibling);
+    }
+    var moves = LESSON_MOVES[curL];
+    if(moves && !hintShown){
+      h.textContent = '💡 Подсказка: ' + moves[0].hint;
+      hintShown = true;
+    }
+  }
+
+  /* Перехватываем ход в уроке: если правильный — победа, если нет — откат */
+  var _ck = window.ck;
+  window.ck = function(i){
+    if(curL < 0) return _ck(i);
+    if(sel >= 0 && ht.includes(i)){
+      var f = sel, to = i;
+      var moves = LESSON_MOVES[curL] || [];
+      var ok = moves.some(function(m){
+        return f == toI(m.from) && to == toI(m.to);
+      });
+      if(ok){
+        go(f, to); sel = -1; ht = []; rd();
+        ov = 1;
+        var sv = gj('cpz');
+        if(!sv.includes(curL)){ sv.push(curL); sj('cpz', sv); }
+        ui('🎉 Урок пройден!');
+        var h = document.getElementById('hintBox');
+        if(h) h.textContent = '✅ Отлично! Ход ' + moves[0].from + '→' + moves[0].to;
+        setTimeout(function(){ if(curL < LESSONS_COUNT-1) ldL(curL+1); }, 1200);
+        return;
+      } else {
+        ui('❌ Не тот ход, попробуй ещё');
+        setTimeout(function(){ sel = -1; ht = []; rd(); ui('Урок #' + (curL+1)); }, 600);
+        return;
+      }
+    }
+    return _ck(i);
+  };
+
+  window.LESSONS_COUNT = 3;
+})();
+</script>
+<!-- ===== БЛОК ПОДСКАЗОК ПОД ДОСКОЙ ===== -->
+<div class="pn" id="hintPanel" style="display:none">
+  <div style="color:#81b64c;font-weight:700;font-size:12px">💡 Возможные ходы:</div>
+  <div id="hintList" style="font-size:11px;color:#ccc;max-height:80px;overflow-y:auto"></div>
+</div>
+<script>
+(function(){
+  var _ck2 = window.ck;
+  window.ck = function(i){
+    _ck2(i);
+    updateHint();
+  };
+
+  function updateHint(){
+    var panel = document.getElementById('hintPanel');
+    var list = document.getElementById('hintList');
+    if(!panel || !list) return;
+    if(sel >= 0 && ht.length){
+      panel.style.display = 'flex';
+      list.innerHTML = ht.map(function(t){
+        var p = B.charAt(t);
+        var capture = p !== '.';
+        var sq = String.fromCharCode(97 + (t & 7)) + (8 - (t >> 3));
+        return '<span style="background:' + (capture ? '#d97706' : '#383632') +
+               ';padding:2px 6px;border-radius:4px;margin:2px;display:inline-block">' +
+               sq + (capture ? ' ×' : '') + '</span>';
+      }).join('');
+    } else {
+      panel.style.display = 'none';
+    }
+  }
+})();
+</script>
+<!-- ===== ДОБАВКА: фикс уроков + регистрация + мультиплеер ===== -->
+<div class="pn" id="authPanel" style="display:none">
+  <div style="font-size:12px;color:#81b64c;font-weight:700">👤 Аккаунт</div>
+  <input id="aNick" placeholder="Ник" style="margin-top:4px">
+  <input id="aPass" placeholder="Пароль" type="password" style="margin-top:4px">
+  <div class="rw" style="margin-top:6px">
+    <button class="bg" onclick="doReg()">Регистрация</button>
+    <button class="by" onclick="doLogin()">Вход</button>
+  </div>
+  <div id="aMsg" style="font-size:11px;color:#aaa;text-align:center;margin-top:4px"></div>
+</div>
+
+<div class="pn" id="mpPanel" style="display:none">
+  <div style="font-size:12px;color:#81b64c;font-weight:700">🌐 Мультиплеер</div>
+  <div id="onlineList" style="font-size:11px;color:#ccc;max-height:60px;overflow-y:auto;margin-top:4px"></div>
+  <div id="mpStatus" style="font-size:11px;color:#aaa;margin-top:4px"></div>
+</div>
+
+<div class="mod" id="inviteM"><div class="mbx" style="text-align:center">
+  <b>🎮 Приглашение</b>
+  <div id="invFrom" style="color:#81b64c;font-size:14px;margin:8px 0"></div>
+  <div class="rw">
+    <button class="bg" onclick="acceptInvite()">✅ Принять</button>
+    <button class="br" onclick="declineInvite()">❌ Отклонить</button>
+  </div>
+</div></div>
+
+<script>
+(function(){
+  /* ---------- ФИКС УРОКОВ: правильный FEN-парсер ---------- */
+  window.fen = function(f){
+    var rows = f.split('/'), out = '';
+    for (var r = 0; r < 8; r++) {
+      var row = rows[r] || '8';
+      for (var i = 0; i < row.length; i++) {
+        var ch = row[i];
+        if (ch >= '1' && ch <= '8') out += '.'.repeat(+ch);
+        else out += ch;
+      }
+    }
+    while (out.length < 64) out += '.';
+    return out.slice(0, 64);
+  };
+
+  /* Переопределяем ldL с правильной загрузкой */
+  window.ldL = function(i){
+    cM('lrnM');
+    md = 'pvp';
+    document.getElementById('po').style.display = 'none';
+    B = window.fen(LES.at(i));
+    turn = 'w'; sel = -1; ht = []; ls = null; hs = []; ov = 0;
+    rd(); ui('Урок #' + (i+1));
+    var tb = document.getElementById('tmrBox');
+    if (tb) tb.style.display = 'none';
+    var h = document.getElementById('hintBox');
+    if (h) h.remove();
+    setTimeout(function(){
+      rd();
+      var hb = document.createElement('div');
+      hb.id = 'hintBox';
+      hb.className = 'pn';
+      hb.style.cssText = 'color:#81b64c;font-size:12px;text-align:center;padding:6px';
+      var pn = document.querySelector('.pn');
+      if (pn) pn.parentNode.insertBefore(hb, pn.nextSibling);
+      hb.textContent = '💡 Подсказка: изучи позицию и найди мат';
+    }, 100);
+  };
+
+  /* ---------- РЕГИСТРАЦИЯ ---------- */
+  var API = '';
+
+  window.doReg = async function(){
+    var nick = document.getElementById('aNick').value.trim();
+    var pass = document.getElementById('aPass').value.trim();
+    if (!nick || !pass) { setMsg('Заполни ник и пароль'); return; }
+    var r = await fetch(API + '/api/register', {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({nick, pass})
+    }).then(x=>x.json()).catch(()=>({ok:0, msg:'Нет связи с сервером'}));
+    setMsg(r.msg);
+    if (r.ok) {
+      localStorage.setItem('mpNick', r.nick);
+      mpConnect(r.nick);
+    }
+  };
+
+  window.doLogin = async function(){
+    var nick = document.getElementById('aNick').value.trim();
+    var pass = document.getElementById('aPass').value.trim();
+    if (!nick || !pass) { setMsg('Заполни ник и пароль'); return; }
+    var r = await fetch(API + '/api/login', {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({nick, pass})
+    }).then(x=>x.json()).catch(()=>({ok:0, msg:'Нет связи с сервером'}));
+    setMsg(r.msg);
+    if (r.ok) {
+      localStorage.setItem('mpNick', r.nick);
+      mpConnect(r.nick);
+    }
+  };
+
+  function setMsg(m){
+    var el = document.getElementById('aMsg');
+    if (el) el.textContent = m;
+  }
+
+  /* ---------- МУЛЬТИПЛЕЕР (WebSocket) ---------- */
+  var ws = null, myNick = null, currentRoom = null, myColor = null;
+
+  window.mpConnect = function(nick){
+    if (ws && ws.readyState === 1) return;
+    myNick = nick;
+    var proto = location.protocol === 'https:' ? 'wss://' : 'ws://';
+    ws = new WebSocket(proto + location.host);
+
+    ws.onopen = function(){
+      ws.send(JSON.stringify({type:'login', nick}));
+      document.getElementById('mpStatus').textContent = '🌐 Подключено как ' + nick;
+    };
+
+    ws.onmessage = function(ev){
+      var m = JSON.parse(ev.data);
+      if (m.type === 'online') renderOnline(m.list);
+      if (m.type === 'invited') {
+        currentRoom = m.roomId;
+        document.getElementById('invFrom').textContent = m.from + ' приглашает на игру!';
+        oM('inviteM');
+      }
+      if (m.type === 'start') {
+        cM('inviteM');
+        currentRoom = m.roomId;
+        myColor = m.white === myNick ? 'w' : 'b';
+        document.getElementById('mpStatus').textContent =
+          '🎮 Игра с ' + (myColor === 'w' ? m.black : m.white) + ' (ты ' + (myColor==='w'?'белые':'чёрные') + ')';
+        B = ST; turn = 'w'; sel = -1; ht = []; ls = null; hs = []; ov = 0;
+        md = 'pvp'; rd(); ui();
+        document.getElementById('po').style.display = 'none';
+      }
+      if (m.type === 'move') {
+        B = m.board; turn = turn === 'w' ? 'b' : 'w';
+        sel = -1; ht = []; rd(); ui();
+      }
+      if (m.type === 'error') {
+        document.getElementById('mpStatus').textContent = '⚠ ' + m.msg;
+      }
+    };
+
+    ws.onclose = function(){
+      document.getElementById('mpStatus').textContent = '🔌 Отключено';
+    };
+  };
+
+  function renderOnline(list){
+    var el = document.getElementById('onlineList');
+    if (!el) return;
+    el.innerHTML = list.map(function(n){
+      return n === myNick
+        ? '<span style="color:#81b64c">👤 ' + n + ' (ты)</span>'
+        : '<button style="width:100%;margin:2px 0;padding:4px;font-size:11px" onclick="inviteTo(\'' + n + '\')">⚔ Пригласить ' + n + '</button>';
+    }).join('');
+  }
+
+  window.inviteTo = function(nick){
+    if (!ws) return;
+    ws.send(JSON.stringify({type:'invite', to: nick}));
+    document.getElementById('mpStatus').textContent = '📤 Приглашение отправлено ' + nick;
+  };
+
+  window.acceptInvite = function(){
+    cM('inviteM');
+    if (ws) ws.send(JSON.stringify({type:'accept', roomId: currentRoom}));
+  };
+
+  window.declineInvite = function(){
+    cM('inviteM');
+    currentRoom = null;
+  };
+
+  /* Отправка хода в мультиплеере — перехватываем go() */
+  var _go = window.go;
+  window.go = function(f, t){
+    _go(f, t);
+    if (currentRoom && ws && ws.readyState === 1) {
+      ws.send(JSON.stringify({type:'move', roomId: currentRoom, from:f, to:t, board:B}));
+    }
+  };
+
+  /* ---------- Показ панелей при загрузке ---------- */
+  window.addEventListener('load', function(){
+    var saved = localStorage.getItem('mpNick');
+    var ap = document.getElementById('authPanel');
+    var mp = document.getElementById('mpPanel');
+    if (ap) ap.style.display = 'flex';
+    if (mp) mp.style.display = 'flex';
+    if (saved) {
+      var nick = saved;
+      mpConnect(nick);
+      document.getElementById('aNick').value = nick;
+      if (ap) ap.style.display = 'none';
+    }
+  });
+})();
+</script>
+</body>
+</html>
